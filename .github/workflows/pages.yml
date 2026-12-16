@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 0
@@ -46,3 +46,17 @@ jobs:
           fi
       - name: Verify the live HTML, fonts, images and documents
         run: python3 scripts/check.py --live https://tsarev2709.github.io/sashalanding/
+  browser:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test the published page in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/qa/node_modules" node scripts/check-browser.cjs https://tsarev2709.github.io/sashalanding/
