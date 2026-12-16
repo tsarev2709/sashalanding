@@ -1,0 +1,48 @@
+name: Publish and verify GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: sashalanding-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Validate assets, anchors and JavaScript
+        run: |
+          node --check site.js
+          python3 scripts/check.py
+      - name: Update gh-pages with static files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch origin gh-pages
+          parent=$(git rev-parse FETCH_HEAD)
+          tree=$(git ls-tree HEAD -- .nojekyll index.html style.css site.js assets | git mktree)
+          if [[ "$tree" != "$(git rev-parse "$parent^{tree}")" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            head=$(git commit-tree "$tree" -p "$parent" -m "Publish $(git rev-parse --short HEAD)")
+            git push origin "$head:refs/heads/gh-pages"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || {
+              state=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq .status)
+              [[ "$state" == "building" || "$state" == "queued" || "$state" == "built" ]]
+            }
+          fi
+      - name: Verify the live HTML, fonts, images and documents
+        run: python3 scripts/check.py --live https://tsarev2709.github.io/sashalanding/
