@@ -10,14 +10,17 @@ if (!address || new URL(address).protocol !== 'https:') throw Error('HTTPS addre
     const page = await browser.newPage({reducedMotion:'reduce', viewport:{width:1440,height:960}});
     const errors=[];
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(address,{waitUntil:'load'});
+    const url=new URL(address);
+    if(process.env.GITHUB_SHA) url.searchParams.set('v',process.env.GITHUB_SHA);
+    await page.goto(url.href,{waitUntil:'load'});
     await page.evaluate(async () => {
       const images = Array.from(document.images);
       for (const img of images) img.loading='eager';
       await Promise.all(images.map(img=>img.decode()));
       await document.fonts.ready;
     });
-    for (const [width,height] of [[1440,960],[1024,768],[820,1080],[768,1024],[390,844],[360,800],[320,700]]) {
+    const failures=[];
+    for (const [width,height] of [[1440,960],[1280,800],[1131,800],[1130,800],[1024,768],[961,800],[960,800],[820,1080],[768,1024],[761,1024],[760,1024],[600,900],[441,900],[412,915],[390,844],[375,812],[360,800],[320,700]]) {
       await page.setViewportSize({width,height});
       const result=await page.evaluate(async()=>{
         await document.fonts.ready;
@@ -36,7 +39,10 @@ if (!address || new URL(address).protocol !== 'https:') throw Error('HTTPS addre
       console.log(width, JSON.stringify(result));
       assert.match(result.headline,/Sofia/);
       assert.ok(result.photo && result.pictures>=11 && result.fonts===4);
-      assert.ok(result.overflow<=1 && !result.overhangs.length,'Layout overflow at '+width);
+      if(result.overflow>1 || result.overhangs.length) {
+        failures.push(width);
+        console.log('Overflowing elements:',await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).map(el=>[el.tagName,el.getAttribute('class'),Math.round(el.getBoundingClientRect().right)]).slice(0,15)));
+      }
     }
     await page.setViewportSize({width:390,height:844});
     await page.locator('.menu').click();
@@ -58,6 +64,7 @@ if (!address || new URL(address).protocol !== 'https:') throw Error('HTTPS addre
     await page.keyboard.press('Escape');
     assert.ok(!(await page.locator('#brief').isVisible()));
     assert.deepEqual(errors,[]);
+    assert.deepEqual(failures,[],'Layout overflow at '+failures.join(', '));
     console.log('Navigation, exercise, formats, gallery and local draft OK. No message sent.');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});
