@@ -27,8 +27,6 @@ jobs:
           node --check site.js
           python3 scripts/check.py
       - name: Update gh-pages with static files
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git fetch origin gh-pages
@@ -39,13 +37,18 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             head=$(git commit-tree "$tree" -p "$parent" -m "Publish $(git rev-parse --short HEAD)")
             git push origin "$head:refs/heads/gh-pages"
-            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || {
-              state=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq .status)
-              [[ "$state" == "building" || "$state" == "queued" || "$state" == "built" ]]
-            }
           fi
       - name: Verify the live HTML, fonts, images and documents
-        run: python3 scripts/check.py --live https://tsarev2709.github.io/sashalanding/
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: https://tsarev2709.github.io/sashalanding/
+        run: |
+          set -euo pipefail
+          # Give the branch deployment a minute before requesting a fallback build.
+          if ! python3 scripts/check.py --live "$SITE" --attempts 7; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "Checking the existing deployment"
+            python3 scripts/check.py --live "$SITE"
+          fi
   browser:
     needs: publish
     runs-on: ubuntu-latest

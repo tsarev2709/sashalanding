@@ -49,7 +49,7 @@ def local():
     print(f'Checked {len(FILES)} files and {len(page.links)} references.')
 
 
-def live(base):
+def live(base, attempts):
     expected = {f: hashlib.sha256((ROOT / f).read_bytes()).digest() for f in FILES}
     def check(name):
         url = urljoin(base, '' if name == 'index.html' else name)
@@ -67,20 +67,22 @@ def live(base):
 
     pending = sorted(expected)
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-        for attempt in range(17):
+        for attempt in range(attempts):
+            if attempt:
+                time.sleep(10)
             pending = list(filter(None, pool.map(check, pending)))
             if not pending:
                 print(f'Live check OK: {len(expected)} files at {base}', flush=True)
                 return
             print(f'Waiting for {len(pending)} file(s) on Pages', flush=True)
-            time.sleep(10)
     raise SystemExit(f'Pages did not return the current files: {pending}')
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--live')
+    ap.add_argument('--attempts', type=int, default=17)
     args = ap.parse_args()
     local()
     if args.live:
-        live(args.live)
+        live(args.live, args.attempts)
